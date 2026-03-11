@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOKK Pricing</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: transparent;
+      color: #1a1a1a;
+      padding: 0;
+    }
+
+    .currency-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .currency-bar span.label {
+      font-size: 12px;
+      color: #888;
+    }
+
+    .currency-btn {
+      padding: 4px 14px;
+      border-radius: 6px;
+      border: 1px solid #ddd;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      background: white;
+      color: #444;
+      transition: all 0.15s;
+    }
+
+    .currency-btn.active {
+      background: #1a1a1a;
+      color: white;
+      border-color: #1a1a1a;
+    }
+
+    .rate-note {
+      font-size: 11px;
+      color: #aaa;
+      margin-left: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    thead tr {
+      border-bottom: 2px solid #e8e8e8;
+    }
+
+    thead th {
+      padding: 8px 12px;
+      color: #888;
+      font-weight: 500;
+      text-align: left;
+    }
+
+    thead th.right { text-align: right; }
+
+    tbody tr {
+      border-bottom: 1px solid #f2f2f2;
+      transition: background 0.1s;
+    }
+
+    tbody tr:hover { background: #fafafa; }
+
+    tbody td {
+      padding: 10px 12px;
+      vertical-align: middle;
+    }
+
+    td.price {
+      text-align: right;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    td.price .isk-sub {
+      display: block;
+      font-size: 11px;
+      color: #aaa;
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    td.note {
+      color: #777;
+      font-size: 12px;
+    }
+
+    .footer-note {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #bbb;
+      line-height: 1.5;
+    }
+
+    .footer-note a {
+      color: #bbb;
+      text-decoration: underline;
+    }
+
+    .error-note {
+      font-size: 12px;
+      color: #e07b54;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="dokk-pricing">
+  <div class="currency-bar">
+    <span class="label">Show prices in:</span>
+    <button class="currency-btn active" id="btn-ISK" onclick="setCurrency('ISK')">ISK</button>
+    <button class="currency-btn" id="btn-USD" onclick="setCurrency('USD')">USD</button>
+    <button class="currency-btn" id="btn-EUR" onclick="setCurrency('EUR')">EUR</button>
+    <button class="currency-btn" id="btn-GBP" onclick="setCurrency('GBP')">GBP</button>
+    <button class="currency-btn" id="btn-DKK" onclick="setCurrency('DKK')">DKK</button>
+    <span class="rate-note" id="rate-note">Loading rates…</span>
+  </div>
+
+  <div id="error-msg"></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Service</th>
+        <th class="right">Price (excl. VAT)</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody id="pricing-rows"></tbody>
+  </table>
+
+  <p class="footer-note">
+    ISK is the billing currency. Converted amounts are indicative only, based on live ECB rates via
+    <a href="https://www.frankfurter.app" target="_blank">frankfurter.app</a>.
+    All prices valid for 2026.
+  </p>
+</div>
+
+<script>
+  const PRICES = [
+    { label: "Accepted & finished port call",        isk: 1590,  note: "Per completed call · billed annually" },
+    { label: "Additional organization account",      isk: 26900, note: "Per account · per year" },
+    { label: "Custom development",                   isk: 18000, note: "Per hour · minimum 1 hour" },
+    { label: "Data extraction",                      isk: 18000, note: "Per hour · minimum 1 hour" },
+    { label: "Third-party API key",                  isk: 20000, note: "Yearly renewal" },
+    { label: "Port call transfer between agencies",  isk: 18000, note: "Per bulk transfer · billed to receiving agency" },
+  ];
+
+  let rates = {};
+  let activeCurrency = 'ISK';
+
+  async function fetchRates() {
+    try {
+      const res = await fetch('https://api.frankfurter.app/latest?from=ISK&to=USD,EUR,GBP,DKK');
+      if (!res.ok) throw new Error('API error');
+      const data = await res.json();
+      rates = data.rates;
+      const d = new Date(data.date);
+      document.getElementById('rate-note').textContent =
+        'Rates as of ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) {
+      document.getElementById('rate-note').textContent = '';
+      document.getElementById('error-msg').innerHTML =
+        '<p class="error-note">⚠️ Could not load exchange rates — showing ISK only.</p>';
+      // disable non-ISK buttons
+      ['USD','EUR','GBP','DKK'].forEach(c => {
+        const btn = document.getElementById('btn-' + c);
+        btn.disabled = true;
+        btn.style.opacity = '0.4';
+        btn.style.cursor = 'default';
+      });
+    }
+    renderRows();
+  }
+
+  function fmt(isk, currency) {
+    if (currency === 'ISK') {
+      return isk.toLocaleString('is-IS') + ' ISK';
+    }
+    const rate = rates[currency];
+    if (!rate) return '—';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0
+    }).format(isk * rate);
+  }
+
+  function renderRows() {
+    const tbody = document.getElementById('pricing-rows');
+    tbody.innerHTML = PRICES.map((item, i) => `
+      <tr>
+        <td>${item.label}</td>
+        <td class="price">
+          ${fmt(item.isk, activeCurrency)}
+          ${activeCurrency !== 'ISK'
+            ? `<span class="isk-sub">${item.isk.toLocaleString('is-IS')} ISK</span>`
+            : ''}
+        </td>
+        <td class="note">${item.note}</td>
+      </tr>
+    `).join('');
+  }
+
+  function setCurrency(currency) {
+    activeCurrency = currency;
+    ['ISK','USD','EUR','GBP','DKK'].forEach(c => {
+      document.getElementById('btn-' + c).classList.toggle('active', c === currency);
+    });
+    renderRows();
+  }
+
+  fetchRates();
+</script>
+
+</body>
+</html>
