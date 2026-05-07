@@ -172,10 +172,10 @@
 
   async function fetchRates() {
     try {
-      const res = await fetch('https://api.frankfurter.app/latest?from=ISK&to=USD,EUR,GBP,DKK');
+      const res = await fetch('https://api.frankfurter.app/latest?from=EUR&to=USD,GBP,DKK,ISK');
       if (!res.ok) throw new Error('API error');
       const data = await res.json();
-      rates = data.rates;
+      rates = data.rates; // { USD, GBP, DKK, ISK } — all per 1 EUR
       const d = new Date(data.date);
       document.getElementById('rate-note').textContent =
         'Rates as of ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -183,7 +183,6 @@
       document.getElementById('rate-note').textContent = '';
       document.getElementById('error-msg').innerHTML =
         '<p class="error-note">⚠️ Could not load exchange rates — showing ISK only.</p>';
-      // disable non-ISK buttons
       ['USD','EUR','GBP','DKK'].forEach(c => {
         const btn = document.getElementById('btn-' + c);
         btn.disabled = true;
@@ -198,13 +197,15 @@
     if (currency === 'ISK') {
       return isk.toLocaleString('is-IS') + ' ISK';
     }
-    const rate = rates[currency];
-    if (!rate) return '—';
+    const iskPerEur = rates['ISK'];
+    const targetPerEur = rates[currency];
+    if (!iskPerEur || !targetPerEur) return '—';
+    const converted = (isk / iskPerEur) * targetPerEur;
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
       maximumFractionDigits: 0
-    }).format(isk * rate);
+    }).format(converted);
   }
 
   function renderRows() {
